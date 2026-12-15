@@ -4,9 +4,16 @@ on:
     paths:
       - '**.mp3'  # Triggers when any mp3 is added anywhere in the repo
   workflow_dispatch:  # Allows manual runs
+  schedule:
+    - cron: '17 * * * *'  # Every hour: songs Roblox was still reviewing get their permission
 
 permissions:
   contents: write
+
+# One run at a time, so a song is never uploaded twice
+concurrency:
+  group: roblox-audio-sync
+  cancel-in-progress: false
 
 jobs:
   sync:
@@ -33,6 +40,13 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: python announce_new_songs.py HEAD || true
 
+      - name: Give Permission In Both Games
+        id: permission
+        continue-on-error: true  # the song IDs below must be saved even if this fails
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+        run: python grant_permissions.py
+
       - name: Show Recent Uploads
         run: |
           if [ -f sounds/keep ]; then
@@ -48,7 +62,7 @@ jobs:
         run: |
           git config --global user.name "GitHub Action"
           git config --global user.email "action@github.com"
-          git add asset_ids.json ignored_asset_ids.json sounds/ sounds_ignored/ Ids || true
+          git add asset_ids.json ignored_asset_ids.json permissions.json sounds/ sounds_ignored/ Ids || true
           git commit -m "chore: update roblox asset ids" || exit 0
           git pull --rebase origin main || true
           git push
